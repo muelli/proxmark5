@@ -5454,7 +5454,7 @@ static int CmdHF14AMfSim(const char *Cmd) {
                   , flags
                   , flags);
 
-    mf_sim_t payload;
+    mf_sim_t payload = {0};
 
     payload.flags = flags;
     payload.exitAfter = exitAfterNReads;
