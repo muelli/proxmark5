@@ -67,7 +67,7 @@ AccessConditions_t MFAccessConditions[] = {
 };
 
 AccessConditions_t MFAccessConditionsTrailer[] = {
-    {0x00, "read A by A; read ACCESS by A; read/write B by A", ""},
+    {0x00, "write A by A; read ACCESS by A; read/write B by A", ""},
     {0x01, "write A by A; read/write ACCESS by A; read/write B by A", ""},
     {0x02, "read ACCESS by A; read B by A", ""},
     {0x03, "write A by B; read ACCESS by AB; write ACCESS by B; write B by B", ""},
