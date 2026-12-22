@@ -1463,7 +1463,16 @@ static int CmdHF15Sniff(const char *Cmd) {
     clearCommandBuffer();
     SendCommandNG(CMD_HF_ISO15693_SNIFF, NULL, 0);
 
-    WaitForResponse(CMD_HF_ISO15693_SNIFF, &resp);
+    PrintAndLogEx(INFO, "Press " _GREEN_("pm3 button") " or " _GREEN_("<Enter>") " to abort sniffing");
+
+    while (WaitForResponseTimeout(CMD_HF_ISO15693_SNIFF, &resp, 500) == false) {
+        if (kbd_enter_pressed()) {
+            // the device stops to listen as soon as it receives anything
+            SendCommandNG(CMD_BREAK_LOOP, NULL, 0);
+            WaitForResponse(CMD_HF_ISO15693_SNIFF, &resp);
+            break;
+        }
+    }
 
     PrintAndLogEx(HINT, "Hint: Try `" _YELLOW_("hf 15 list") "` to view captured tracelog");
     PrintAndLogEx(HINT, "Hint: Try `" _YELLOW_("trace save -h") "` to save tracelog for later analysing");

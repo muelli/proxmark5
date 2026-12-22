@@ -1877,7 +1877,7 @@ void RAMFUNC SniffIso15693(uint8_t jam_search_len, uint8_t *jam_search_string, b
                 FPGA_SSC_DMA_RX_Refresh_Repeat(dma->buf, DMA_BUFFER_SIZE);
 
                 WDT_HIT();
-                if (BUTTON_PRESS()) {
+                if (BUTTON_PRESS() || data_available()) {
                     break;
                 }
             }
