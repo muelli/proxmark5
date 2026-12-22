@@ -1668,7 +1668,9 @@ static int CmdConnect(const char *Cmd) {
     }
 
     // 10 second timeout
-    OpenProxmark(&g_session.current_device, port, false, 10, false, baudrate);
+    if (OpenProxmark(&g_session.current_device, port, false, 10, false, baudrate) == false) {
+        return PM3_ENOTTY;
+    }
 
     if (g_session.pm3_present && (TestProxmark(g_session.current_device) != PM3_SUCCESS)) {
         PrintAndLogEx(ERR, _RED_("ERROR:") " cannot communicate with the Proxmark3\n");
