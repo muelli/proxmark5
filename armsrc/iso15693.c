@@ -116,6 +116,10 @@
 
 // buffers
 #define ISO15693_MAX_RESPONSE_LENGTH     2116 // allows read multiple block with the maximum block size of 256bits and a maximum block number of 64 with REQ_OPTION (lock status for each block).
+// longest answer of a simulated tag that the ToSend buffer takes: SOF, EOF, and two bytes per byte
+#define ISO15693_MAX_TAG_FRAME           ((TOSEND_BUFFER_SIZE - 2) / 2)
+// the same in SimTagIso15693(), with the CRC
+#define ISO15693_MAX_SIM_RESPONSE_LENGTH MIN(ISO15693_MAX_RESPONSE_LENGTH, ISO15693_MAX_TAG_FRAME + 1)
 #define ISO15693_MAX_COMMAND_LENGTH      45 // allows write single block with the maximum block size of 256bits. Write multiple blocks not supported yet
 
 // Shared response buffer for the reader helpers below. At ISO15693_MAX_RESPONSE_LENGTH each
@@ -319,6 +323,12 @@ void CodeIso15693AsTag(const uint8_t *cmd, size_t len) {
      * */
     tosend_reset();
     tosend_t *ts = get_tosend();
+
+    if (len > ISO15693_MAX_TAG_FRAME) {
+        if (g_dbglevel >= DBG_ERROR) Dbprintf("ISO15693 answer too long ( %u bytes )", len);
+        ts->max = 0;
+        return;
+    }
 
     // SOF
     ts->buf[++ts->max] = 0x1D;  // 00011101
@@ -2270,7 +2280,9 @@ void ReaderIso15693(iso15_card_select_t *p_card) {
                 Dbhexdump(recvlen, answer, true);
             }
         } else {
-            p_card->uidlen = 0;
+            if (p_card != NULL) {
+                p_card->uidlen = 0;
+            }
             DbpString("Failed to select card");
             reply_ng(CMD_HF_ISO15693_READER, PM3_EFAILED, NULL, 0);
         }
@@ -2665,6 +2677,8 @@ void SimTagIso15693(const uint8_t *uid, uint8_t block_size) {
                     pageNum = cmd[cmdCpt++];
                     if (pageNum >= tag->pagesCount) {
                         error = ISO15_ERROR_BLOCK_UNAVAILABLE;
+                    } else if (cmdCpt + tag->bytesPerPage > cmd_len) {
+                        error = ISO15_ERROR_GENERIC;
                     } else {
 
                         for (uint8_t i = 0 ; i < tag->bytesPerPage ; i++) {
@@ -2707,7 +2721,7 @@ void SimTagIso15693(const uint8_t *uid, uint8_t block_size) {
                         recv[0] = ISO15_NOERROR;
                         recvLen = 1;
 
-                        for (int i = 0 ; i < (nbPages + 1) * tag->bytesPerPage && recvLen + 3 < ISO15693_MAX_RESPONSE_LENGTH ; i++) {
+                        for (int i = 0 ; i < (nbPages + 1) * tag->bytesPerPage && recvLen + 3 < ISO15693_MAX_SIM_RESPONSE_LENGTH ; i++) {
 
                             if ((i % tag->bytesPerPage) == 0 && (cmd[0] & ISO15_REQ_OPTION)) {
                                 recv[recvLen++] = tag->locks[pageNum + (i / tag->bytesPerPage)];
@@ -2715,8 +2729,8 @@ void SimTagIso15693(const uint8_t *uid, uint8_t block_size) {
                             recv[recvLen++] = tag->data[(pageNum * tag->bytesPerPage) + i];
                         }
 
-                        if (recvLen + 3 > ISO15693_MAX_RESPONSE_LENGTH) { // limit response size
-                            recvLen = ISO15693_MAX_RESPONSE_LENGTH - 3; // to avoid overflow
+                        if (recvLen + 3 > ISO15693_MAX_SIM_RESPONSE_LENGTH) { // limit response size
+                            recvLen = ISO15693_MAX_SIM_RESPONSE_LENGTH - 3; // to avoid overflow
                         }
                     }
                     break;
@@ -3808,7 +3822,10 @@ static uint32_t set_privacy_15693_Slix(uint32_t start_time, uint32_t *eof_time, 
 static uint32_t disable_eas_15693_Slix(uint32_t start_time, uint32_t *eof_time, const uint8_t *password, bool usepwd) {
 
     uint8_t uid[8];
-    get_uid_slix(start_time, eof_time, uid);
+    int res_getuid = get_uid_slix(start_time, eof_time, uid);
+    if (res_getuid != PM3_SUCCESS) {
+        return res_getuid;
+    }
 
     uint8_t rnd[2];
     if (get_rnd_15693_Slix(start_time, eof_time, rnd) == false) {
@@ -3840,7 +3857,10 @@ static uint32_t disable_eas_15693_Slix(uint32_t start_time, uint32_t *eof_time, 
 static uint32_t enable_eas_15693_Slix(uint32_t start_time, uint32_t *eof_time, const uint8_t *password, bool usepwd) {
 
     uint8_t uid[8];
-    get_uid_slix(start_time, eof_time, uid);
+    int res_getuid = get_uid_slix(start_time, eof_time, uid);
+    if (res_getuid != PM3_SUCCESS) {
+        return res_getuid;
+    }
 
     uint8_t rnd[2];
     if (get_rnd_15693_Slix(start_time, eof_time, rnd) == false) {
@@ -3919,7 +3939,10 @@ static uint32_t pass_protect_EASAFI_15693_Slix(uint32_t start_time, uint32_t *eo
 
 
     uint8_t uid[8];
-    get_uid_slix(start_time, eof_time, uid);
+    int res_getuid = get_uid_slix(start_time, eof_time, uid);
+    if (res_getuid != PM3_SUCCESS) {
+        return res_getuid;
+    }
 
     uint8_t rnd[2];
     if (get_rnd_15693_Slix(start_time, eof_time, rnd) == false) {
@@ -3987,12 +4010,11 @@ void WritePasswordSlixIso15693(const uint8_t *old_password, const uint8_t *new_p
     Iso15693InitReader();
     StartCountSspClk();
     uint32_t start_time = 0, eof_time = 0;
-    int res = PM3_EFAILED;
-
     uint8_t uid[8];
-    get_uid_slix(start_time, &eof_time, uid);
-
-    res = set_pass_15693_Slix(start_time, &eof_time, pwd_id, old_password, uid);
+    int res = get_uid_slix(start_time, &eof_time, uid);
+    if (res == PM3_SUCCESS) {
+        res = set_pass_15693_Slix(start_time, &eof_time, pwd_id, old_password, uid);
+    }
     if (res != PM3_SUCCESS) {
         reply_ng(CMD_HF_ISO15693_SLIX_WRITE_PWD, res, NULL, 0);
         switch_off();
@@ -4014,12 +4036,11 @@ void ProtectPageSlixIso15693(const uint8_t *read_password, const uint8_t *write_
     Iso15693InitReader();
     StartCountSspClk();
     uint32_t start_time = 0, eof_time = 0;
-    int res = PM3_SUCCESS;
 
     uint8_t uid[8], rnd[2];
-    get_uid_slix(start_time, &eof_time, uid);
+    int res = get_uid_slix(start_time, &eof_time, uid);
 
-    if (get_rnd_15693_Slix(start_time, &eof_time, rnd) == false) {
+    if (res != PM3_SUCCESS || get_rnd_15693_Slix(start_time, &eof_time, rnd) == false) {
         reply_ng(CMD_HF_ISO15693_SLIX_PROTECT_PAGE, PM3_ETIMEOUT, NULL, 0);
         switch_off();
         iso15_recvbuf_put();
