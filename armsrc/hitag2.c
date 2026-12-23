@@ -192,7 +192,7 @@ static enum {
 #define AUTH_TABLE_LENGTH 2744
 static uint8_t *auth_table;
 static size_t auth_table_pos = 0;
-static size_t auth_table_len = AUTH_TABLE_LENGTH;
+static size_t auth_table_len = 0;
 
 static uint8_t password[4];
 static uint8_t NrAr[8];
@@ -546,7 +546,7 @@ static void hitag2_handle_reader_command(uint8_t *rx, const size_t rxlen, uint8_
             }
 
             // Store the authentication attempt
-            if (auth_table_len + 8 <= AUTH_TABLE_LENGTH) {
+            if (auth_table != NULL && auth_table_len + 8 <= AUTH_TABLE_LENGTH) {
                 memcpy(auth_table + auth_table_len, rx, 8);
                 auth_table_len += 8;
             }
@@ -746,7 +746,10 @@ static bool hitag1_plain(uint8_t *rx, const size_t rxlen, uint8_t *tx, size_t *t
                 *txlen = 45;
                 bCollision = false;
             } else {
-                memcpy(tag.sectors[blocknr], rx, 4);
+                // Hitag 1 has more pages than the tag kept here, they are in the trace
+                if (blocknr < ARRAYLEN(tag.sectors)) {
+                    memcpy(tag.sectors[blocknr], rx, 4);
+                }
                 blocknr++;
 
                 if (hitag_s == false) {
@@ -875,7 +878,9 @@ static bool hitag1_authenticate(uint8_t *rx, const size_t rxlen, uint8_t *tx, si
             } else if (bCrypto) {
                 // received 32-bit encrypted page
                 // TODO decrypt rx
-                memcpy(tag.sectors[blocknr], rx, 4);
+                if (blocknr < ARRAYLEN(tag.sectors)) {
+                    memcpy(tag.sectors[blocknr], rx, 4);
+                }
                 blocknr++;
                 if (blocknr > 63) {
                     DbpString("Read successful!");
@@ -1415,7 +1420,8 @@ void hitag_sniff(void) {
 static bool hitag2_sniff_bit(int rb, bool reader_frame, uint8_t *rx, size_t sizeofrx,
                              size_t *rxlen, int *lastbit, bool *bSkip, int *tag_sof) {
 
-    if ((*rxlen / 8) >= sizeofrx) {
+    // one edge adds two bits at most
+    if (((*rxlen + 1) / 8) >= sizeofrx) {
         return false;
     }
 
@@ -2118,6 +2124,8 @@ void SimulateHitag2(uint8_t threshold, uint16_t twait, uint8_t flags, uint8_t so
 
     auth_table_len = 0;
     auth_table_pos = 0;
+    // a sniff may have left a pointer into the memory freed above
+    auth_table = NULL;
 //    auth_table = BigBuf_calloc(AUTH_TABLE_LENGTH);
 
     DbpString("Starting Hitag 2 simulation");
@@ -3367,6 +3375,12 @@ void ReaderHitag(const lf_hitag_data_t *payload, bool ledcontrol) {
             break;
         }
         case HT2F_TEST_AUTH_ATTEMPTS: {
+            if (auth_table == NULL || auth_table_len == 0) {
+                DbpString("No authentication attempts to test, sniff some first");
+                set_tracing(false);
+                reply_ng(CMD_LF_HITAG_READER, PM3_ENODATA, NULL, 0);
+                return;
+            }
             DBG Dbprintf("Testing " _YELLOW_("%d") " authentication attempts", (auth_table_len / 8));
             auth_table_pos = 0;
             memcpy(NrAr, auth_table, 8);
@@ -3581,7 +3595,8 @@ void ReaderHitag(const lf_hitag_data_t *payload, bool ledcontrol) {
 
 
         // decode bitstream
-        manrawdecode((uint8_t *)nrz_samples, &nrzs, true, 0);
+        uint8_t align_pos = 0;
+        manrawdecode((uint8_t *)nrz_samples, &nrzs, true, &align_pos);
 
         // decode frame
         //
@@ -3931,7 +3946,8 @@ void WriterHitag(const lf_hitag_data_t *payload, bool ledcontrol) {
         const uint16_t d_raw = (uint16_t)nrzs;
 
         // decode bitstream
-        manrawdecode((uint8_t *)nrz_samples, &nrzs, true, 0);
+        uint8_t align_pos = 0;
+        manrawdecode((uint8_t *)nrz_samples, &nrzs, true, &align_pos);
 
         // Decode the frame with the shared packer rather than a private copy.
         //
@@ -4539,7 +4555,8 @@ int ht2_read_uid(uint8_t *uid, bool ledcontrol, bool send_answer, bool keep_fiel
         LogTraceBits(tx, txlen, command_start, command_start + command_duration, true);
 
         // decode raw samples from Manchester Encoded to bits
-        manrawdecode(nrz_samples, &nrzs, true, 0);
+        uint8_t align_pos = 0;
+        manrawdecode(nrz_samples, &nrzs, true, &align_pos);
 
         // pack bits to bytes
         if (ht2_packbits(nrz_samples, nrzs, rx, &rxlen) == false) {
@@ -4599,7 +4616,8 @@ int ht2_tx_rx(uint8_t *tx, size_t txlen, uint8_t *rx, size_t *rxlen, bool ledcon
     ht2_normalise_head(samples, &nrzs);
 
     // decode raw samples from Manchester Encoded to bits
-    if (manrawdecode(samples, &nrzs, true, 0)) {
+    uint8_t align_pos = 0;
+    if (manrawdecode(samples, &nrzs, true, &align_pos)) {
         goto out;
     }
 
