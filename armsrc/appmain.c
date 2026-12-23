@@ -2137,6 +2137,10 @@ static void PacketReceived(PacketCommandNG *packet) {
                 break;
             }
             uint8_t *mem = BigBuf_get_EM_addr();
+            if (mem == NULL) {
+                reply_ng(CMD_LF_HITAG_ELOAD, PM3_EMALLOC, NULL, 0);
+                break;
+            }
             memcpy(mem, payload->data, payload->len);
             reply_ng(CMD_LF_HITAG_ELOAD, PM3_SUCCESS, NULL, 0);
             break;
@@ -3473,7 +3477,12 @@ static void PacketReceived(PacketCommandNG *packet) {
             break;
         }
         case CMD_SMART_RAW: {
-            SmartCardRaw((smart_card_raw_t *) packet->data.asBytes);
+            const smart_card_raw_t *payload = (const smart_card_raw_t *) packet->data.asBytes;
+            if (packet->length < sizeof(smart_card_raw_t) || payload->len > packet->length - sizeof(smart_card_raw_t)) {
+                reply_ng(CMD_SMART_RAW, PM3_EINVARG, NULL, 0);
+                break;
+            }
+            SmartCardRaw(payload);
             break;
         }
         case CMD_SMART_UPLOAD: {
@@ -3785,8 +3794,8 @@ static void PacketReceived(PacketCommandNG *packet) {
                 break;
             }
             const download_req_t *dreq = (const download_req_t *)packet->data.asBytes;
-            uint32_t startidx = dreq->start_index;
-            uint32_t numofbytes = dreq->bytes;
+            uint32_t startidx = MIN(dreq->start_index, BigBuf_get_size());
+            uint32_t numofbytes = MIN(dreq->bytes, BigBuf_get_size() - startidx);
 
             // arg0 = startindex
             // arg1 = length bytes to transfer
@@ -3871,7 +3880,7 @@ static void PacketReceived(PacketCommandNG *packet) {
                 break;
             }
 
-            if (startidx + numofbytes > em_size) {
+            if (numofbytes > em_size - startidx) {
                 Dbprintf("Emulator memory is %u bytes, truncating download of %u to %u", em_size, numofbytes, em_size - startidx);
                 numofbytes = em_size - startidx;
             }
@@ -4449,6 +4458,10 @@ static void PacketReceived(PacketCommandNG *packet) {
             }
 
             uint8_t *bb = BigBuf_get_EM_addr();
+            if (bb == NULL) {
+                reply_ng(CMD_STANDALONE, PM3_EMALLOC, NULL, 0);
+                break;
+            }
             if (payload->mlen == 0) {
                 bb[0] = payload->arg;
             } else {
@@ -4655,7 +4668,7 @@ static void PacketReceived(PacketCommandNG *packet) {
 
             uint8_t addr = PM5_ANT_I2C_ADDR;
             uint8_t cmd = payload->reg_type == 0 ? PM5_ANT_REG_IO : PM5_ANT_REG_MAP;
-            uint8_t data;
+            uint8_t data = 0;
 
             bool isok = I2C_BufferRead(&data, 1, cmd, addr << 1) > 0;
             if (isok && (cmd == PM5_ANT_REG_MAP)) {
@@ -4669,7 +4682,7 @@ static void PacketReceived(PacketCommandNG *packet) {
             I2C_init(true);
 
             uint8_t addr = 0x50; // TODO DXL define move to header?
-            uint8_t data[256]; // 24c02: 256byte
+            uint8_t data[256] = {0}; // 24c02: 256byte
             bool isok = I2C_BufferRead(data, sizeof(data), 0x00, addr << 1) > 0;
             reply_ng(CMD_EEPROM_FACTORY_INFO_READ, isok ? PM3_SUCCESS : PM3_EFAILED, data, sizeof(data));
             break;
@@ -4808,9 +4821,12 @@ static void PacketReceived(PacketCommandNG *packet) {
                 reply_ng(CMD_PM5_BWM_WIFI, res, st, sizeof(st));
             } else {
                 uint16_t port = packet->data.asBytes[1] | (packet->data.asBytes[2] << 8);
-                char *ssid = (char *)&packet->data.asBytes[3];
-                char *pwd  = ssid + strlen(ssid) + 1;
-                char *host = pwd + strlen(pwd) + 1;
+                // three strings, the end of the packet stands in for a missing one
+                const char *end = (const char *)packet->data.asBytes + MIN(packet->length, sizeof(packet->data) - 1);
+                *(char *)end = '\0';
+                const char *ssid = MIN((const char *)&packet->data.asBytes[3], end);
+                const char *pwd  = MIN(ssid + strlen(ssid) + 1, end);
+                const char *host = MIN(pwd + strlen(pwd) + 1, end);
                 res = bwm_wifi_forward_up(ssid, pwd, host, port, (action == BWM_WIFI_ACTION_START_UDP), &ip);
                 reply_ng(CMD_PM5_BWM_WIFI, res, (uint8_t *)&ip, sizeof(ip));
             }

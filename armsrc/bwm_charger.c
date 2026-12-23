@@ -146,7 +146,7 @@ void bwm_print_battery_status(void) {
     uint8_t mainctl = 0, f1 = 0, fault = 0, sysstat = 0;
     bool chg_ok = (I2C_BufferRead(&mainctl, 1, BWM_CHG_REG_MAINCTL, BWM_CHG_ADDR) > 0);
     bool stat_ok = false;
-    char line[150] = {0};    // charger detail, printed last
+    char line[200] = {0};    // charger detail, printed last
     char setup[100] = {0};   // charge profile, debug level
     if (chg_ok) {
         char *p = line;
