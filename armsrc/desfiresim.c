@@ -169,6 +169,36 @@ static void desfire_sim_probe_configure(const desfire_sim_probe_cmd_t *config) {
 
 // ---------------------------------------------------------------- image walk
 
+// An image comes from a dump file, its offsets are trusted from here on
+static bool desfire_sim_image_valid(const uint8_t *em, const desfire_em_hdr_t *hdr) {
+
+    if (hdr->app_off < sizeof(desfire_em_hdr_t) ||
+            hdr->app_off + hdr->appcount * sizeof(desfire_em_app_t) > hdr->file_off ||
+            hdr->file_off + hdr->filecount * sizeof(desfire_em_file_t) > hdr->key_off ||
+            hdr->key_off + hdr->keycount * sizeof(desfire_em_key_t) > hdr->tables_end ||
+            hdr->tables_end > hdr->data_start || hdr->data_start > hdr->size) {
+        return false;
+    }
+
+    if (hdr->versionhwlen > sizeof(hdr->versionhw) || hdr->versionswlen > sizeof(hdr->versionsw) ||
+            hdr->versionprodlen > sizeof(hdr->versionprod) || hdr->signaturelen > sizeof(hdr->signature)) {
+        return false;
+    }
+
+    const desfire_em_file_t *files = (const desfire_em_file_t *)(em + hdr->file_off);
+    for (uint8_t i = 0; i < hdr->filecount; i++) {
+        const desfire_em_file_t *f = &files[i];
+        if (f->dataoff + f->datalen > hdr->size || f->shadow_off + f->datalen > hdr->size) {
+            return false;
+        }
+        // the offset of a record is counted in 32 bits
+        if ((f->type == 0x03 || f->type == 0x04) && (uint64_t)f->u.record.recordsize * f->u.record.currecords > INT32_MAX) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool desfire_sim_load(desfire_sim_state_t *st) {
 
     const uint8_t *em = BigBuf_get_EM_addr();
@@ -195,6 +225,11 @@ static bool desfire_sim_load(desfire_sim_state_t *st) {
 
     if (hdr->size > BigBuf_get_EM_size() || hdr->appcount == 0) {
         Dbprintf("Card image does not fit the emulator memory it was loaded into");
+        return false;
+    }
+
+    if (desfire_sim_image_valid(em, hdr) == false) {
+        Dbprintf("Card image has tables or files outside of its " _YELLOW_("%u") " bytes", hdr->size);
         return false;
     }
 
