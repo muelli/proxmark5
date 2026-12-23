@@ -963,12 +963,12 @@ static void json_scanf_cb(void *callback_data, const char *name,
             if (token->type == JSON_TYPE_NULL) {
                 *dst = NULL;
             } else {
-                int unescaped_len = json_unescape(token->ptr, token->len, NULL, 0);
-                if (unescaped_len >= 0 &&
-                        (*dst = (char *) malloc(unescaped_len + 1)) != NULL) {
-                    info->num_conversions++;
-                    if (json_unescape(token->ptr, token->len, *dst, unescaped_len) ==
-                            unescaped_len) {
+                // never longer than the escaped string
+                int size = token->len + 1;
+                if ((*dst = (char *) malloc(size)) != NULL) {
+                    int unescaped_len = json_unescape(token->ptr, token->len, *dst, size);
+                    if (unescaped_len >= 0) {
+                        info->num_conversions++;
                         (*dst)[unescaped_len] = '\0';
                     } else {
                         free(*dst);

@@ -166,13 +166,14 @@ typedef struct {
 
 #define MAX_SCHEMAS 4
 
-static void scan_keys(const char *str, int len, uint64_t *user_data) {
+static void scan_keys(const char *str, int len, void *user_data) {
+    uint64_t *keys = user_data;
     struct json_token t;
     int i;
-    char ks[32];
-    for (i = 0; json_scanf_array_elem(str, len, "", i, &t) > 0; i++) {
-        sprintf(ks, "%.*s", t.len, t.ptr);
-        user_data[i] = hex2i(ks);
+    for (i = 0; i < 16 && json_scanf_array_elem(str, len, "", i, &t) > 0; i++) {
+        char ks[32] = {0};
+        memcpy(ks, t.ptr, MIN(t.len, sizeof(ks) - 1));
+        keys[i] = hex2i(ks);
     }
 }
 
@@ -251,7 +252,7 @@ static char *ReadSchemasFromSPIFFS(char *filename) {
 
     int changed = rdv40_spiffs_lazy_mount();
     uint32_t size = size_in_spiffs((char *)filename);
-    uint8_t *mem = BigBuf_calloc(size);
+    uint8_t *mem = BigBuf_calloc(size + 1);
     if (mem == NULL) {
         if (changed) {
             rdv40_spiffs_lazy_unmount();
@@ -281,12 +282,15 @@ static void __attribute__((noinline)) add_schemas_from_json_in_spiffs(char *file
     int i, len = strlen(jsonfile);
     struct json_token t;
     for (i = 0; json_scanf_array_elem(jsonfile, len, "", i, &t) > 0; i++) {
-        char *tmpname;
-        char *tmptrigger;
-        MFC1KSchema_t tmpscheme;
+        char *tmpname = NULL;
+        char *tmptrigger = NULL;
+        MFC1KSchema_t tmpscheme = {0};
         json_scanf(t.ptr, t.len, "{ name:%Q, trigger:%Q, keysA:%M, keysB:%M}", &tmpname, &tmptrigger, scan_keys,
                    &tmpscheme.keysA, scan_keys, &tmpscheme.keysB);
-        memcpy(tmpscheme.name, tmpname, 32);
+        if (tmpname == NULL || tmptrigger == NULL) {
+            continue;
+        }
+        strncpy((char *)tmpscheme.name, tmpname, sizeof(tmpscheme.name) - 1);
         tmpscheme.trigger = hex2i(tmptrigger);
         add_schema(colin_Schemas, tmpscheme, &colin_total_schemas);
         DbprintfEx(FLAG_NEWLINE, "Schema loaded : %s", tmpname);
