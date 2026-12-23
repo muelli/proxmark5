@@ -359,6 +359,9 @@ static void htu_handle_reader_command(uint8_t *rx, const size_t rxlen, uint8_t *
     }
 }
 
+// 16 pages and the CRC, the longest answer of the simulated tag
+#define HTU_SIM_TX_LEN (16 * HITAGU_BLOCK_SIZE + CRC16_SIZE)
+
 /*
  * Simulates a Hitag µ Tag with the given data
  */
@@ -366,7 +369,7 @@ void htu_simulate(int8_t threshold, bool ledcontrol) {
 
     uint8_t rx[HITAG_FRAME_LEN] = {0};
     size_t rxlen = 0;
-    uint8_t tx[HITAG_FRAME_LEN] = {0};
+    uint8_t tx[HTU_SIM_TX_LEN] = {0};
     size_t txlen = 0;
 
     // keep emulator memory, that is where eload put the tag content
@@ -745,8 +748,14 @@ void htu_read(const lf_hitag_data_t *payload, bool ledcontrol) {
     uint8_t page_count_index = payload->page_count - 1;
 
     if (payload->page_count == 0) {
+        if (payload->page >= tag.max_page) {
+            status = PM3_EINVARG;
+            goto exit;
+        }
         page_count_index = tag.max_page - payload->page - 1;
     }
+    // the reply has room for the pages of the largest tag
+    page_count_index = MIN(page_count_index, ARRAYLEN(card.pages) - 1);
 
     // Step 2: Process the actual command
     // Add flags (5 bits)
