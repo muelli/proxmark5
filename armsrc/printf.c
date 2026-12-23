@@ -88,7 +88,13 @@ ksprintn(char *nbuf, uintmax_t num, int base, int *lenp, int upper) {
  */
 int
 kvsprintf(char const *fmt, void *arg, int radix, va_list ap) {
-#define PCHAR(c) {int cc=(c); *d++ = cc; retval++; }
+    return kvsnprintf(fmt, arg, SIZE_MAX, radix, ap);
+}
+
+// Writes `size` bytes at most, with the NUL. Returns the length of the whole text.
+int
+kvsnprintf(char const *fmt, void *arg, size_t size, int radix, va_list ap) {
+#define PCHAR(c) {int cc=(c); if ((size_t)retval + 1 < size) *d++ = cc; retval++; }
     char nbuf[MAXNBUF];
     char *d;
     const char *p, *percent, *q;

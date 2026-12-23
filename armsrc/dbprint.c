@@ -68,11 +68,11 @@ static void dbg_vprintf(uint32_t flags, const char *text, va_list ap) {
     char fmt[DEBUG_MAX_MSG_SIZE];
     logtext_load(text, fmt, sizeof(fmt));
 
-    // should probably limit size here; oh well, let's just use a big buffer
+    // a longer message is cut
     dbg_msg_t data;
     memset(&data, 0, sizeof(data));
     data.flag = flags;
-    kvsprintf(fmt, (char *)data.buf, 10, ap);
+    kvsnprintf(fmt, (char *)data.buf, sizeof(data.buf), 10, ap);
     reply_ng(CMD_DEBUG_PRINT_STRING, PM3_SUCCESS, (uint8_t *)&data, sizeof(data.flag) + strlen((char *)data.buf));
 }
 

@@ -758,6 +758,7 @@ int rdv40_spiffs_read_as_symlink(const char *filename, uint8_t *dst, uint32_t si
         Dbprintf("Link real filename is " _YELLOW_("%s"), linkfilename);
 
         read_from_spiffs((char *)linkfilename, (uint8_t *)linkdest, SPIFFS_OBJ_NAME_LEN);
+        linkdest[SPIFFS_OBJ_NAME_LEN - 1] = '\0';
 
         if (g_dbglevel >= DBG_DEBUG)
             Dbprintf("Symlink destination is " _YELLOW_("%s"), linkdest);
@@ -992,6 +993,7 @@ void rdv40_spiffs_safe_print_tree(void) {
         if (rdv40_spiffs_is_symlink((const char *)pe->name)) {
 
             read_from_spiffs((char *)pe->name, (uint8_t *)linkdest, SPIFFS_OBJ_NAME_LEN);
+            linkdest[SPIFFS_OBJ_NAME_LEN - 1] = '\0';
             sprintf(resolvedlink, "(.lnk) --> %s", linkdest);
             char *linkname = (char *)pe->name;
             int len = strlen(linkname);
@@ -1028,6 +1030,7 @@ void rdv40_spiffs_safe_wipe(void) {
 
             char linkdest[SPIFFS_OBJ_NAME_LEN];
             read_from_spiffs((char *)pe->name, (uint8_t *)linkdest, SPIFFS_OBJ_NAME_LEN);
+            linkdest[SPIFFS_OBJ_NAME_LEN - 1] = '\0';
 
             remove_from_spiffs(linkdest);
             Dbprintf("removed %s", linkdest);

@@ -2257,7 +2257,10 @@ static void PacketReceived(PacketCommandNG *packet) {
             // destroy the Emulator Memory.
             //-----------------------------------------------------------------------------
             FpgaDownloadAndGo(FPGA_BITSTREAM_LF);
-            em4x50_chk((const char *)packet->data.asBytes, true);
+            // the client's name field is not required to be terminated
+            char filename[SPIFFS_OBJ_NAME_LEN] = {0};
+            memcpy(filename, packet->data.asBytes, MIN(packet->length, sizeof(filename) - 1));
+            em4x50_chk(filename, true);
             break;
         }
 #endif
@@ -4142,14 +4145,18 @@ static void PacketReceived(PacketCommandNG *packet) {
                 break;
             }
 
+            // the name field is not required to be terminated
+            char fn[SPIFFS_OBJ_NAME_LEN] = {0};
+            memcpy(fn, payload->fn, MIN(sizeof(payload->fn), sizeof(fn) - 1));
+
             if (g_dbglevel >= DBG_DEBUG) {
-                Dbprintf("SPIFFS WRITE, dest `%s` with APPEND set to: %c", payload->fn, payload->append ? 'Y' : 'N');
+                Dbprintf("SPIFFS WRITE, dest `%s` with APPEND set to: %c", fn, payload->append ? 'Y' : 'N');
             }
 
             if (payload->append) {
-                rdv40_spiffs_append((char *) payload->fn, payload->data, payload->bytes_in_packet, RDV40_SPIFFS_SAFETY_SAFE);
+                rdv40_spiffs_append(fn, payload->data, payload->bytes_in_packet, RDV40_SPIFFS_SAFETY_SAFE);
             } else {
-                rdv40_spiffs_write((char *) payload->fn, payload->data, payload->bytes_in_packet, RDV40_SPIFFS_SAFETY_SAFE);
+                rdv40_spiffs_write(fn, payload->data, payload->bytes_in_packet, RDV40_SPIFFS_SAFETY_SAFE);
             }
 
             // tell the client whether the bytes actually landed.  The SPIFFS errno
