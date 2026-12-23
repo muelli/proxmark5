@@ -287,7 +287,7 @@ int sam_rxtx(const uint8_t *data, uint16_t n, uint8_t *resp, uint16_t *resplen) 
         goto out;
     }
 
-    more_len = 255 - *resplen;
+    more_len = ISO7816_MAX_FRAME - *resplen;
 
     res = SmartCard_HwRecv(resp + *resplen, &more_len, SIM_WAIT_DELAY);
     if (res == false) {

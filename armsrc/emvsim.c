@@ -118,7 +118,7 @@ static SystemState currentState = STATE_DEFAULT;
 //    - Respond. Transaction is complete
 void ExecuteEMVSim(uint8_t *receivedCmd, uint16_t receivedCmd_len, uint8_t *receivedCmd_copy, uint16_t receivedCmd_len_copy) {
     uint8_t responseToReader[MAX_FRAME_SIZE] = {0x00};
-    uint16_t responseToReader_len;
+    uint16_t responseToReader_len = 0;
 
     // special print me
     Dbprintf("\nrecvd from reader:");
@@ -282,6 +282,11 @@ void ExecuteEMVSim(uint8_t *receivedCmd, uint16_t receivedCmd_len, uint8_t *rece
             responseToReader_len = sizeof(fci_template_pay2);
         }
 
+        // no answer from the card
+        if (responseToReader_len == 0) {
+            return;
+        }
+
         EmSendCmd(responseToReader, responseToReader_len);
 
         return;
@@ -310,7 +315,7 @@ void EMVsim(uint16_t flags, uint8_t exitAfterNReads, uint8_t *uid, uint16_t atqa
 
     uint8_t receivedCmd[MAX_FRAME_SIZE] = {0x00};
     uint8_t receivedCmd_copy[MAX_FRAME_SIZE] = {0x00};
-    uint8_t receivedCmd_par[MAX_MIFARE_PARITY_SIZE] = {0x00};
+    uint8_t receivedCmd_par[MAX_PARITY_SIZE] = {0x00};
     uint16_t receivedCmd_len;
     uint16_t receivedCmd_len_copy = 0;
 
@@ -328,6 +333,9 @@ void EMVsim(uint16_t flags, uint8_t exitAfterNReads, uint8_t *uid, uint16_t atqa
     }
 
     const tUart14a *uart = GetUart14a();
+
+    // the decompressor of the FPGA image uses BigBuf, so load it before the first allocation
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF);
 
     // free eventually allocated BigBuf memory but keep Emulator Memory
     BigBuf_free_keep_EM();

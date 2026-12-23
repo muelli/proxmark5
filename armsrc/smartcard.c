@@ -639,22 +639,16 @@ void SmartCardSetClock(uint64_t arg0) {
 
 // Maximum chained ISO 7816-4 GET RESPONSE (61xx) follow-ups before bailing.
 // A misbehaving card that always returns 61xx would otherwise recurse without
-// bound, allocating fresh smart_card_raw_t payloads from BigBuf each time
-// until the device wedges. Eight rounds is more than any legitimate APDU
-// chain would need.
+// bound until the stack is used up. Eight rounds is more than any legitimate
+// APDU chain would need.
 #define SC_DIRECT_MAX_DEPTH 8
 
-static void SmartCardDirectSend(uint8_t prepend, const smart_card_raw_t *p, uint8_t *output, uint16_t *olen, uint8_t depth) {
+// resp and output hold MAX_FRAME_SIZE. No BigBuf here, it belongs to the simulation that calls us.
+static void SmartCardDirectSend(uint8_t prepend, const smart_card_raw_t *p, uint8_t *resp, uint8_t *output, uint16_t *olen, uint8_t depth) {
     LED_D_ON();
 
     uint16_t len = 0;
-    uint8_t *resp = BigBuf_calloc(ISO7816_MAX_FRAME);
-    if (resp == NULL) {
-        Dbprintf("SmartCardDirectSend: BigBuf_calloc failed");
-        if (olen) *olen = 0;
-        LEDsoff();
-        return;
-    }
+    memset(resp, 0, MAX_FRAME_SIZE);
     resp[0] = prepend;
     smartcard_command_t flags = p->flags;
 
@@ -704,8 +698,8 @@ static void SmartCardDirectSend(uint8_t prepend, const smart_card_raw_t *p, uint
             goto OUT;
         }
 
-        // read bytes from module
-        len = ISO7816_MAX_FRAME;
+        // read bytes from module, leave room for the prepended byte and the CRC
+        len = MAX_FRAME_SIZE - 1 - CRC16_SIZE;
         res = SmartCard_HwRecv(&resp[1], &len, wait);
         if (res) {
             LogTrace(&resp[1], len, 0, 0, NULL, false);
@@ -723,17 +717,15 @@ static void SmartCardDirectSend(uint8_t prepend, const smart_card_raw_t *p, uint
 
         uint8_t cmd_getresp[] = {0x00, ISO7816_GET_RESPONSE, 0x00, 0x00, resp[2]};
 
-        smart_card_raw_t *payload = (smart_card_raw_t *)BigBuf_calloc(sizeof(smart_card_raw_t) + sizeof(cmd_getresp));
-        if (payload == NULL) {
-            Dbprintf("SmartCardDirectSend: GET RESPONSE alloc failed");
-            goto OUT;
-        }
+        uint8_t buf[sizeof(smart_card_raw_t) + sizeof(cmd_getresp)];
+        smart_card_raw_t *payload = (smart_card_raw_t *)buf;
         payload->flags = SC_RAW | SC_LOG;
         payload->len = sizeof(cmd_getresp);
         payload->wait_delay = 0;
         memcpy(payload->data, cmd_getresp, sizeof(cmd_getresp));
 
-        SmartCardDirectSend(prepend, payload, output, olen, depth + 1);
+        SmartCardDirectSend(prepend, payload, resp, output, olen, depth + 1);
+        goto OUT;
     } else if (len == 2) {
         Dbprintf("***** BAD response from card (response unsupported)...");
         Dbhexdump(3, &resp[0], false);
@@ -765,17 +757,13 @@ static void SmartCardDirectSend(uint8_t prepend, const smart_card_raw_t *p, uint
         AddCrc14A(&resp[1], len);
         Dbhexdump(len + 2, &resp[1], false);
 
-        BigBuf_free();
-
         if (prepend == 0xff) {
             Dbprintf("pdol request, we can ignore the response...");
-            return;
+            goto OUT;
         }
 
         memcpy(output, &resp[1], len + 2);
         *olen = len + 2;
-
-        BigBuf_free();
     }
 
 OUT:
@@ -786,20 +774,20 @@ int CmdSmartRaw(const uint8_t prepend, const uint8_t *data, int dlen, uint8_t *o
 
     Dbprintf("sending command to smart card... %02x %02x %02x... =>", prepend, data[0], data[1]);
     Dbhexdump(dlen, data, false);
+    *olen = 0;
+
+    // header, length byte, and data
+    uint8_t buf[sizeof(smart_card_raw_t) + 5 + 255] = {0};
+    uint8_t resp[MAX_FRAME_SIZE];
+    smart_card_raw_t *payload = (smart_card_raw_t *)buf;
+    memcpy(payload->data, data, MIN(MAX(dlen, 0), 5 + data[4]));
 
     if (data[4] + 5 != dlen) {
         Dbprintf("invalid length of data. Received: %d, command specifies %d", dlen, data[4] + 5);
         dlen = data[4] + 5;
     }
 
-    smart_card_raw_t *payload = (smart_card_raw_t *)BigBuf_calloc(sizeof(smart_card_raw_t) + dlen);
-    if (payload == NULL) {
-        Dbprintf("Failed to allocate memory");
-        return PM3_EMALLOC;
-    }
-
     payload->len = dlen;
-    memcpy(payload->data, data, dlen);
 
     int timeout = 600;
 
@@ -814,7 +802,7 @@ int CmdSmartRaw(const uint8_t prepend, const uint8_t *data, int dlen, uint8_t *o
     if (dlen > 0) {
         payload->flags |= SC_RAW_T0;
     }
-    SmartCardDirectSend(prepend, payload, output, olen, 0);
+    SmartCardDirectSend(prepend, payload, resp, output, olen, 0);
 
     return PM3_SUCCESS;
 }
