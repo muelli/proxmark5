@@ -175,13 +175,14 @@ void RunMod(void) {
     const char *bb = (const char *)BigBuf_get_EM_addr();
     uint8_t sniff_protocol;
     if (strlen(bb) > 0) {
-        for (sniff_protocol = 0; sniff_protocol < ARRAYLEN(protocols); sniff_protocol++) {
+        // "user" when none matches
+        for (sniff_protocol = 0; sniff_protocol < HF_UNISNIFF_PROTO_USER; sniff_protocol++) {
             if (strcmp(protocols[sniff_protocol], bb) == 0) {
                 break;
             }
         }
     } else {
-        for (sniff_protocol = 0; sniff_protocol < ARRAYLEN(protocols); sniff_protocol++) {
+        for (sniff_protocol = 0; sniff_protocol < HF_UNISNIFF_PROTO_USER; sniff_protocol++) {
             if (strcmp(protocols[sniff_protocol], HF_UNISNIFF_PROTOCOL) == 0) {
                 break;
             }
@@ -213,7 +214,7 @@ void RunMod(void) {
             fsize = HF_UNISNIFF_CONFIG_SIZE;
         }
 
-        char config_buffer[HF_UNISNIFF_CONFIG_SIZE];
+        char config_buffer[HF_UNISNIFF_CONFIG_SIZE + 1] = {0};
         char *d = &config_buffer[0];
 
         rdv40_spiffs_read_as_filetype(HF_UNISNIFF_CONFIG

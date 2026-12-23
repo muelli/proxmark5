@@ -211,7 +211,7 @@ static int fullsim_mode(void) {
 
     SpinOff(0);
     uint8_t *emul = BigBuf_get_EM_addr();
-    uint32_t fsize = size_in_spiffs(HF_ICLASS_FULLSIM_ORIG_BIN);
+    uint32_t fsize = MIN(size_in_spiffs(HF_ICLASS_FULLSIM_ORIG_BIN), BigBuf_get_EM_size());
     int res = rdv40_spiffs_read_as_filetype(HF_ICLASS_FULLSIM_ORIG_BIN, emul, fsize, RDV40_SPIFFS_SAFETY_SAFE);
     rdv40_spiffs_lazy_unmount();
     if (res == SPIFFS_OK) {
@@ -585,7 +585,7 @@ static int dump_sim_mode(void) {
 
     SpinOff(0);
     uint8_t *emul = BigBuf_get_EM_addr();
-    uint32_t fsize = size_in_spiffs(HF_ICALSSS_READSIM_TEMP_BIN);
+    uint32_t fsize = MIN(size_in_spiffs(HF_ICALSSS_READSIM_TEMP_BIN), BigBuf_get_EM_size());
     int res = rdv40_spiffs_read_as_filetype(HF_ICALSSS_READSIM_TEMP_BIN, emul, fsize, RDV40_SPIFFS_SAFETY_SAFE);
     rdv40_spiffs_lazy_unmount();
     if (res == SPIFFS_OK) {
@@ -617,7 +617,7 @@ static int config_sim_mode(void) {
     for (uint8_t i = 0; i < 2; i++) {
         SpinOff(0);
         rdv40_spiffs_lazy_mount();
-        uint32_t fsize = size_in_spiffs(cc_files[i]);
+        uint32_t fsize = MIN(size_in_spiffs(cc_files[i]), BigBuf_get_EM_size());
         int res = rdv40_spiffs_read_as_filetype(cc_files[i], emul, fsize, RDV40_SPIFFS_SAFETY_SAFE);
         rdv40_spiffs_lazy_unmount();
 
