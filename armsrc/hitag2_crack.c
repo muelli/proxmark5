@@ -462,7 +462,7 @@ void ht2_crack2(uint8_t *nrar_hex) {
     }
 
     packet->status = 1;
-    binarray2hex(c2->keybits, kslen, packet->data);
+    binarray2hex(c2->keybits, MIN(kslen, sizeof(packet->data) * 8), packet->data);
 
     reply_ng(CMD_LF_HITAG2_CRACK_2, res, (uint8_t *)packet, sizeof(lf_hitag_crack_response_t));
     BigBuf_free();
