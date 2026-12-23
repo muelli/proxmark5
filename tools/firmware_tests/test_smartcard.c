@@ -105,6 +105,7 @@ static void emv(size_t apdu_len, size_t answer_len) {
     s_answer_len = answer_len;
     fw_reader = reader;
     EMVsim(FLAG_MF_1K | FLAG_4B_UID_IN_DATA, 0, uid, 0, 0);
+    FW_CHECK(fw_memory_lost == false);
     FW_CHECK(s_step > 6);
 }
 

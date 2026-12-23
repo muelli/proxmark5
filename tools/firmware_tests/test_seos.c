@@ -65,6 +65,7 @@ static void select_oid(uint8_t algorithm) {
     s_request.encr_alg = algorithm;
     fw_reader = reader;
     SimulateSeos(&s_request);
+    FW_CHECK(fw_memory_lost == false);
     FW_CHECK(s_step > 4);
     // cryptogram, CMAC, and status
     FW_CHECK(BigBuf_get_traceLen() > 100);

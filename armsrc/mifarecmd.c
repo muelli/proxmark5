@@ -2040,6 +2040,11 @@ void MifareChkKeys_fast(const mf_chkkeys_fast_t *payload) {
     pcs = &mpcs;
     struct chk_t chk_data;
 
+    if (sectorcnt > MIFARE_4K_MAXSECTOR) {
+        reply_ng(CMD_HF_MIFARE_CHKKEYS_FAST, PM3_EINVARG, NULL, 0);
+        return;
+    }
+
     uint8_t allkeys = sectorcnt << 1;
 
     static uint32_t cuid = 0;
@@ -2053,6 +2058,7 @@ void MifareChkKeys_fast(const mf_chkkeys_fast_t *payload) {
 
 #ifdef WITH_FLASH
     if (use_flashmem) {
+        FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
         BigBuf_free();
         uint32_t size = 0;
         if (exists_in_spiffs(MF_KEYS_FILE)) {
@@ -2582,6 +2588,7 @@ void MifareChkKeys_file(uint8_t *fn) {
 #ifdef WITH_FLASH
     BigBuf_free();
 
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     SpinOff(0);
 
     int changed = rdv40_spiffs_lazy_mount();
@@ -3354,6 +3361,7 @@ void MifareCIdent(bool is_mfc, uint8_t keytype, uint8_t *key) {
     uint8_t gen4GetConf[8] = {GEN_4GTU_CMD, 0x00, 0x00, 0x00, 0x00, GEN_4GTU_GETCNF, 0, 0};
     uint8_t superGen1[9] = {0x0A, 0x00, 0x00, 0xA6, 0xB0, 0x00, 0x10, 0x14, 0x1D};
     uint8_t uid[10];
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     uint8_t *par = BigBuf_calloc(MAX_PARITY_SIZE);
     uint8_t *buf = BigBuf_calloc(MAX_FRAME_SIZE);
     iso14a_card_select_t *card = (iso14a_card_select_t *) BigBuf_calloc(sizeof(iso14a_card_select_t));
@@ -3880,6 +3888,12 @@ int DoGen3Cmd(uint8_t *cmd, uint8_t cmd_len) {
 void MifareGen3UID(uint8_t uidlen, uint8_t *uid) {
     int retval = PM3_SUCCESS;
     uint8_t uid_cmd[5] = { 0x90, 0xfb, 0xcc, 0xcc, 0x07 };
+    if (uidlen > 10) {
+        reply_ng(CMD_HF_MIFARE_GEN3UID, PM3_EINVARG, NULL, 0);
+        return;
+    }
+
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     uint8_t *old_uid = BigBuf_calloc(10);
     uint8_t *cmd = BigBuf_calloc(sizeof(uid_cmd) + uidlen + 2);
     iso14a_card_select_t *card_info = (iso14a_card_select_t *) BigBuf_calloc(sizeof(iso14a_card_select_t));
@@ -3924,6 +3938,12 @@ void MifareGen3Blk(uint8_t block_len, uint8_t *block) {
     int retval = PM3_SUCCESS;
     uint8_t block_cmd[5] = { 0x90, 0xf0, 0xcc, 0xcc, 0x10 };
     uint8_t cmdlen = sizeof(block_cmd) + MIFARE_BLOCK_SIZE + CRC16_SIZE;
+    if (block_len > MIFARE_BLOCK_SIZE) {
+        reply_ng(CMD_HF_MIFARE_GEN3BLK, PM3_EINVARG, NULL, 0);
+        return;
+    }
+
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     uint8_t *cmd = BigBuf_calloc(cmdlen);
 
     iso14a_card_select_t *card_info = (iso14a_card_select_t *) BigBuf_calloc(sizeof(iso14a_card_select_t));
@@ -4023,6 +4043,7 @@ void MifareG4ReadBlk(uint8_t blockno, uint8_t *pwd, uint8_t workFlags) {
     int res = 0;
     int retval = PM3_SUCCESS;
 
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     uint8_t *buf = BigBuf_calloc(PM3_CMD_DATA_SIZE);
     if (buf == NULL) {
         retval = PM3_EMALLOC;
@@ -4099,6 +4120,7 @@ void MifareG4WriteBlk(uint8_t blockno, uint8_t *pwd, uint8_t *data, uint8_t work
     int res = 0;
     int retval = PM3_SUCCESS;
 
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     uint8_t *buf = BigBuf_calloc(PM3_CMD_DATA_SIZE);
     if (buf == NULL) {
         retval = PM3_EMALLOC;
@@ -4182,6 +4204,7 @@ void MifareSetMod(uint8_t *datain) {
 
     // variables
     int8_t isOK = PM3_EUNDEF;       // reply_ng() takes int8_t, match it
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     uint8_t *uid = BigBuf_calloc(10);
 
     uint32_t cuid = 0;

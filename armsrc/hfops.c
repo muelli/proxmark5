@@ -209,6 +209,7 @@ int HfSimulateTkm(const uint8_t *uid, uint8_t modulation, uint32_t timeout) {
 
     LEDsoff();
 
+    FpgaDownloadAndGo(FPGA_BITSTREAM_HF); // uses BigBuf, so it comes before the first allocation
     uint8_t *data = BigBuf_calloc(256);
     if (data == NULL) {
         DbpString("Failed to allocate memory");
@@ -224,7 +225,6 @@ int HfSimulateTkm(const uint8_t *uid, uint8_t modulation, uint32_t timeout) {
     }
 
     LED_C_ON();
-    FpgaDownloadAndGo(FPGA_BITSTREAM_HF);
     SetAdcMuxFor(ADC_MUXSEL_HIPKD);
     FpgaWriteConfWord(FPGA_MAJOR_MODE_HF_SIMULATOR | FPGA_HF_SIMULATOR_MODULATE_212K);
     FpgaSetupSsc(FPGA_MAJOR_MODE_HF_SIMULATOR);

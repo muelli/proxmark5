@@ -61,9 +61,70 @@ static void test_ultralight_fast_read(void) {
     FW_CHECK(MifareUFastRead0() == 1);
 }
 
+// Commands that need the FPGA image, with no card in the field. Their buffers
+// have to be allocated after it was loaded.
+
+static uint8_t s_zeros[255] = {0};
+
+static void test_ident_first(void) {
+    MifareCIdent(true, 0, s_zeros);
+    FW_CHECK(fw_memory_lost == false);
+}
+
+static void test_gen3_uid_first(void) {
+    MifareGen3UID(7, s_zeros);
+    FW_CHECK(fw_memory_lost == false);
+}
+
+static void test_gen3_block_first(void) {
+    MifareGen3Blk(16, s_zeros);
+    FW_CHECK(fw_memory_lost == false);
+}
+
+static void test_gen4_read_first(void) {
+    MifareG4ReadBlk(0, s_zeros, MAGIC_INIT | MAGIC_OFF);
+    FW_CHECK(fw_memory_lost == false);
+}
+
+static void test_gen4_write_first(void) {
+    MifareG4WriteBlk(0, s_zeros, s_zeros, MAGIC_INIT | MAGIC_OFF);
+    FW_CHECK(fw_memory_lost == false);
+}
+
+static void test_setmod_first(void) {
+    MifareSetMod(s_zeros);
+    FW_CHECK(fw_memory_lost == false);
+}
+
+static void test_client_gen3_block_long(void) {
+    MifareGen3Blk(255, s_zeros);
+    FW_CHECK(fw_reply_status == PM3_EINVARG);
+}
+
+static void test_client_many_sectors(void) {
+    static uint8_t request[sizeof(mf_chkkeys_fast_t) + 6] = {0};
+    mf_chkkeys_fast_t *payload = (mf_chkkeys_fast_t *)request;
+    payload->sectorcnt = 127;
+    payload->first_chunk = 1;
+    payload->last_chunk = 1;
+    payload->strategy = 1;
+    payload->key_count = 1;
+    fw_stop = true;
+    MifareChkKeys_fast(payload);
+    FW_CHECK(fw_reply_status == PM3_EINVARG);
+}
+
 const fw_test_t fw_tests[] = {
     {"read_block", test_read_block},
     {"read_long_answer", test_read_long_answer},
     {"ultralight_fast_read", test_ultralight_fast_read},
+    {"ident_first", test_ident_first},
+    {"gen3_uid_first", test_gen3_uid_first},
+    {"gen3_block_first", test_gen3_block_first},
+    {"gen4_read_first", test_gen4_read_first},
+    {"gen4_write_first", test_gen4_write_first},
+    {"setmod_first", test_setmod_first},
+    {"client_gen3_block_long", test_client_gen3_block_long},
+    {"client_many_sectors", test_client_many_sectors},
     {NULL, NULL}
 };
