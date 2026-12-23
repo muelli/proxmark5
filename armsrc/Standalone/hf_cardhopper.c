@@ -331,6 +331,10 @@ static void prepare_emulation(uint8_t *tagType, uint16_t *flags, uint8_t *data, 
         sfgi = 0xe;
     }
 
+    if (uidRx.len > 10) {
+        DbpString(_RED_("[!]") " UID too long - truncating; things may go wrong!");
+        uidRx.len = 10;
+    }
     memcpy(data, uidRx.dat, uidRx.len);
     FLAG_SET_UID_IN_DATA(*flags, uidRx.len);
     DbpString(_CYAN_("[@]") " UID:");
@@ -407,6 +411,12 @@ static void cook_ats(packet_t *ats, uint8_t fwi, uint8_t sfgi) {
     } else {
         // T0 byte missing, update FSCI in T0 to the default value of 2
         t0 |= 0x02;
+    }
+
+    // the ATS needs room for the CRC
+    if (historical_len > MAX_FRAME_SIZE - 2 - 5) {
+        DbpString(_RED_("[!]") " ATS too long - unable to cook; things may go wrong!");
+        return;
     }
 
     packet_t cooked_ats = { 0 };

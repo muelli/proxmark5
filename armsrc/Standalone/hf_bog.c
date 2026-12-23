@@ -160,7 +160,7 @@ static void RAMFUNC SniffAndStore(uint8_t param) {
                         triggered = true;
 
                     if (triggered) {
-                        if ((receivedCmd) &&
+                        if (auth_attempts < MAX_PWDS_PER_SESSION &&
                                 ((receivedCmd[0] == MIFARE_ULEV1_AUTH) || (receivedCmd[0] == MIFARE_ULC_AUTH_1))) {
                             if (g_dbglevel > DBG_ERROR)
                                 Dbprintf("PWD-AUTH KEY: 0x%02x%02x%02x%02x", receivedCmd[1], receivedCmd[2],
