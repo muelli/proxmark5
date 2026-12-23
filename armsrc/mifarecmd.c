@@ -271,7 +271,7 @@ void MifareReadSector(uint8_t sector_no, uint8_t key_type, uint8_t *key) {
 
 static int MifareUFastRead0(void) {
     uint8_t resp[18] = { 0 };    // 4 pages + crc
-    uint8_t resp_par[1] = {0};
+    uint8_t resp_par[MAX_MIFARE_PARITY_SIZE] = {0};
 
     if (GetATQA(resp, sizeof(resp), resp_par, NULL) == 0) {
         return 0;
