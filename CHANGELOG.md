@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 This project uses the changelog in accordance with [keepchangelog](http://keepachangelog.com/). Please use this to write notable changes, which is not the same as git commit log...
 
 ## [unreleased][unreleased]
+- Added `tools/firmware_tests` - runs firmware functions on the host with the address sanitizer (@muelli)
+- Fixed firmware, ISO14443-A - a card with an endless UID, a long answer, or a reader with a crafted FAST_READ wrote or read outside of buffers (@muelli)
+- Fixed `hf mf sim` - increment, decrement and restore wrote outside of a buffer, `--cve` too (@muelli)
+- Fixed `hf emv sim`, SAM commands - long frames of the reader and of the smart card overflowed (@muelli)
+- Fixed `hf 15 sim`, `hf iclass sim`, `hf seos sim` - answers and pages stay inside of their buffers (@muelli)
+- Fixed `hf mf`, `hf texkom sim` on RDV4 - buffers allocated before the FPGA image was loaded were handed out twice (@muelli)
+- Fixed `lf ti reader` on RDV4 - it wrote 40000 bytes into a smaller BigBuf (@muelli)
+- Fixed `lf hitag`, `lf em 4x50 sim`, `lf awid`, `lf cotag`, `lf sim` - bounded frames, pages, addresses and samples (@muelli)
+- Fixed PM5 USB - control requests with a long length or an unknown endpoint (@muelli)
+- Fixed standalone `hf_colin` - key schemas from flash were never loaded (@muelli)
+- Fixed standalone `hf_emvpng` - answers longer than 64 bytes were sent damaged (@muelli)
+- Fixed standalone `hf_bog`, `hf_cardhopper`, `hf_iceclass`, `hf_msdsal`, `hf_tcprst`, `hf_unisniff`, `lf_tharexde` - bounded frames and files (@muelli)
 - Fixed `hf iclass dump` - with only a credit key given it now falls back to the default debit key, so AA1 and AA2 both dump instead of AA1 failing (@gcs-dev-stack)
 - Fixed cardhelper replies - an error status word or a reply too short for the bytes read is no longer used as data (@Antiklesys)
 - Fixed ePassport tests, `emojis_scrap_github.py` - read / write UTF-8 explicitly, for Windows (@iceman1001)
