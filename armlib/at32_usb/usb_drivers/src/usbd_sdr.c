@@ -391,6 +391,10 @@ usb_sts_type usbd_endpoint_request(usbd_core_type *udev) {
         udev->class_handler->setup_handler(udev, &udev->setup);
         return ret;
     }
+    if ((ept_addr & 0x7F) >= USB_EPT_MAX_NUM) {
+        usbd_ctrl_unsupport(udev);
+        return ret;
+    }
     switch (setup->bRequest) {
         case USB_STD_REQ_GET_STATUS:
             switch (udev->conn_state) {

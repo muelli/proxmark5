@@ -114,8 +114,11 @@ static usb_sts_type class_setup_handler(void *udev, usb_setup_type *setup) {
         case USB_REQ_TYPE_CLASS:
             if (setup->wLength) {
                 if (setup->bmRequestType & USB_REQ_DIR_DTH) {
-                    usb_vcp_cmd_process(udev, setup->bRequest, pcdc->g_cmd, setup->wLength);
-                    usbd_ctrl_send(pudev, pcdc->g_cmd, setup->wLength);
+                    uint16_t len = MIN(setup->wLength, sizeof(pcdc->g_cmd));
+                    usb_vcp_cmd_process(udev, setup->bRequest, pcdc->g_cmd, len);
+                    usbd_ctrl_send(pudev, pcdc->g_cmd, len);
+                } else if (setup->wLength > sizeof(pcdc->g_cmd)) {
+                    usbd_ctrl_unsupport(pudev);
                 } else {
                     pcdc->g_req = setup->bRequest;
                     pcdc->g_len = setup->wLength;
