@@ -945,7 +945,7 @@ static int simulate_tag_low_frequency(int period, int gap, bool ledcontrol, int 
         }
 
         i++;
-        if (i == period) {
+        if (i >= period) {
             i = 0;
             if (sim_timed_out(started, timeout_ticks)) {
                 ret = PM3_ETIMEOUT;

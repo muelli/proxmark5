@@ -86,9 +86,22 @@ static void test_ti(void) {
     FW_CHECK(strstr(fw_messages, "Info: Tag data: 1122334455667788") != NULL);
 }
 
+// no samples: the position in the buffer never came back to its start
+static bool reader_clock(void) {
+    static bool high = false;
+    high = !high;
+    return high;
+}
+
+static void test_client_sim_nothing(void) {
+    fw_clock = reader_clock;
+    FW_CHECK(simulate_tag_low_frequency(0, 0, false, 100000, 0, 0) == PM3_SUCCESS);
+}
+
 const fw_test_t fw_tests[] = {
     {"awid", test_awid},
     {"awid_short_format", test_awid_short_format},
     {"ti", test_ti},
+    {"client_sim_nothing", test_client_sim_nothing},
     {NULL, NULL}
 };
