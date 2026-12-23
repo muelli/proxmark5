@@ -688,7 +688,7 @@ void doCotagAcquisition(void) {
                 dest[i] = 0;
                 ++i;
             } else {
-                dest[i] = dest[i - 1];
+                dest[i] = (i > 0) ? dest[i - 1] : 0;
                 ++i;
             }
         }
