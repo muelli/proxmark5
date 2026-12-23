@@ -3336,7 +3336,7 @@ static void PacketReceived(PacketCommandNG *packet) {
             break;
         }
         case CMD_HF_ICLASS_RAW: {
-            iClass_Raw(packet->data.asBytes);
+            iClass_Raw(packet->data.asBytes, packet->length);
             break;
         }
         case CMD_HF_ICLASS_EML_MEMSET: {

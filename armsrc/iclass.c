@@ -240,8 +240,9 @@ void iclass_simulate(uint8_t sim_type, uint8_t num_csns, bool send_reply, bool t
         // keyroll mode,   reader swaps between old key and new key alternatively when fail a authentication.
         // attack below is same as SIM 2, but we run the CSN twice to collected the mac for both keys.
         int i = 0;
-        // The usb data is 512 bytes, fitting 65 8-byte CSNs in there.  iceman fork uses 9 CSNS
-        for (; i < num_csns && i * EPURSE_MAC_SIZE + 8 < PM3_CMD_DATA_SIZE; i++) {
+        // Room for the macs of both keys.  iceman fork uses 9 CSNS
+        num_csns = MIN(num_csns, PM3_CMD_DATA_SIZE / (2 * EPURSE_MAC_SIZE));
+        for (; i < num_csns; i++) {
 
             memcpy(emulator, datain + (i * 8), 8);
 
@@ -456,6 +457,8 @@ int do_iclass_simulation(int simulationMode, uint8_t *reader_mac_buf) {
 
     // chip memory may be divided in 8 pages
     uint8_t max_page = ((conf_block[4] & 0x10) == 0x10) ? 0 : 7;
+    // the larger chips have more than the emulator memory holds
+    max_page = MIN(max_page, (CARD_MEMORY_SIZE / page_size) - 1);
 
     // pre-calculate the cipher states, feeding it the CC
     cipher_state_KD[0] = opt_doTagMAC_1(card_challenge_data, diversified_kd);
@@ -1278,6 +1281,8 @@ int do_iclass_simulation_nonsec(void) {
 
     // chip memory may be divided in 8 pages
     uint8_t max_page = ((conf_block[4] & 0x10) == 0x10) ? 0 : 7;
+    // the larger chips have more than the emulator memory holds
+    max_page = MIN(max_page, (CARD_MEMORY_SIZE / page_size) - 1);
 
     // Anti-collision process:
     // Reader 0a
@@ -1716,7 +1721,7 @@ static bool select_iclass_tag_ex(picopass_hdr_t *hdr, bool use_credit_key, uint3
         uint8_t pagesel[] = {0x80 | ICLASS_CMD_PAGESEL, page, 0x00, 0x00};
         AddCrc(pagesel + 1, 1);
 
-        bool pagesel_res = iclass_send_cmd_with_retries(pagesel, sizeof(pagesel), pagesel_resp, sizeof(resp),
+        bool pagesel_res = iclass_send_cmd_with_retries(pagesel, sizeof(pagesel), pagesel_resp, sizeof(pagesel_resp),
                                                         10, 2, &start_time, ICLASS_READER_TIMEOUT_OTHERS, eof_time, shallow_mod);
 
         if (pagesel_res == false) {
@@ -1867,10 +1872,16 @@ out:
 
 // Raw iCLASS reader exchange that leaves the field ON
 // The field is only dropped by CMD_HF_DROPFIELD (or a failed select).
-void iClass_Raw(uint8_t *msg) {
+void iClass_Raw(uint8_t *msg, uint16_t msg_len) {
     uint8_t flags = msg[0];
     uint16_t rawlen = (uint16_t)msg[1] | ((uint16_t)msg[2] << 8);
     uint8_t *raw = msg + 3;
+
+    // the raw bytes the message holds, SOF, EOF, and 4 bytes per byte must fit the ToSend buffer
+    if (msg_len < 3 || rawlen > msg_len - 3 || rawlen > (TOSEND_BUFFER_SIZE - 2) / 4) {
+        reply_ng(CMD_HF_ICLASS_RAW, PM3_EINVARG, NULL, 0);
+        return;
+    }
 
     uint32_t start_time = 0, eof_time = 0;
 
