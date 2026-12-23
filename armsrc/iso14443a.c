@@ -2503,14 +2503,14 @@ void SimulateIso14443aTagEx(uint8_t tagType, uint16_t flags, uint8_t *useruid, u
         } else if (receivedCmd[0] == MIFARE_ULEV1_FASTREAD && len == 5) {    // Received a FAST READ (ranged read)
             uint8_t block1 = receivedCmd[1];
             uint8_t block2 = receivedCmd[2];
-            if (block1 > pages) {
+            uint8_t emdata[MAX_FRAME_SIZE] = {0};
+            len = (block2 - block1 + 1) * 4;
+            if (block2 < block1 || block2 > pages || len + CRC16_SIZE > sizeof(emdata)) {
                 // send NACK 0x0 == invalid argument
                 EmSend4bit(CARD_NACK_IV);
             } else {
-                uint8_t emdata[MAX_FRAME_SIZE] = {0};
                 // first blocks of emu are header
                 int start = block1 * 4 + MFU_DUMP_PREFIX_LENGTH;
-                len   = (block2 - block1 + 1) * 4;
                 emlGet(emdata, start, len);
                 AddCrc14A(emdata, len);
                 EmSendCmd(emdata, len + 2);
@@ -4287,11 +4287,10 @@ int GetATQA(uint8_t *resp, uint16_t resp_len, uint8_t *resp_par, const iso14a_po
     // I don't think the intention was to modify polling_parameters when sending in WUPA_POLLING_PARAMETERS etc.
     // Modify polling_params,  if null use default values.
     iso14a_polling_parameters_t p;
-    memcpy(&p, (uint8_t *)polling_parameters, sizeof(iso14a_polling_parameters_t));
-
     if (polling_parameters == NULL) {
-        memcpy(&p, (uint8_t *)&hf14a_polling_parameters, sizeof(iso14a_polling_parameters_t));
+        polling_parameters = &hf14a_polling_parameters;
     }
+    memcpy(&p, polling_parameters, sizeof(iso14a_polling_parameters_t));
 
     bool first_try = true;
     int len;
@@ -4443,6 +4442,12 @@ int iso14443a_select_cardEx(uint8_t *uid_ptr, iso14a_card_select_t *p_card, uint
     // which case we need to make a cascade 2 request and select - this is a long UID
     // While the UID is not complete, the 3nd bit (from the right) is set in the SAK.
     for (; do_cascade; cascade_level++) {
+        // a UID ends at cascade level 3, whatever the SAK says
+        if (cascade_level > 2) {
+            if (g_dbglevel >= DBG_INFO) Dbprintf("Card has more than 3 cascade levels");
+            return 0;
+        }
+
         // SELECT_* (L1: 0x93, L2: 0x95, L3: 0x97)
         uint8_t sel_all[]    = { ISO14443A_CMD_ANTICOLL_OR_SELECT, 0x20 };
         uint8_t sel_uid[]    = { ISO14443A_CMD_ANTICOLL_OR_SELECT, 0x70, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -4467,10 +4472,12 @@ int iso14443a_select_cardEx(uint8_t *uid_ptr, iso14a_card_select_t *p_card, uint
                 while (Demod.collisionPos) {
                     Dbprintf("Multiple tags detected. Collision after Bit %d", Demod.collisionPos);
 
-                    for (uint16_t i = collision_answer_offset; i < Demod.collisionPos; i++, uid_resp_bits++) {    // add valid UID bits before collision point
+                    for (uint16_t i = collision_answer_offset; i < Demod.collisionPos && uid_resp_bits < 40; i++, uid_resp_bits++) {    // add valid UID bits before collision point
                         uint16_t UIDbit = (resp[i / 8] >> (i % 8)) & 0x01;
                         uid_resp[uid_resp_bits / 8] |= UIDbit << (uid_resp_bits % 8);
                     }
+
+                    if (uid_resp_bits >= 39) return 0;                                        // UID+BCC is 40 bits, a collision has to leave a bit to ask for
 
                     uid_resp[uid_resp_bits / 8] |= 1 << (uid_resp_bits % 8);                  // next time select the card(s) with a 1 in the collision position
                     uid_resp_bits++;
@@ -4489,7 +4496,7 @@ int iso14443a_select_cardEx(uint8_t *uid_ptr, iso14a_card_select_t *p_card, uint
                 }
 
                 // finally, add the last bits and BCC of the UID
-                for (uint32_t i = collision_answer_offset; i < Demod.len * 8; i++, uid_resp_bits++) {
+                for (uint32_t i = collision_answer_offset; i < Demod.len * 8 && uid_resp_bits < 40; i++, uid_resp_bits++) {
                     uint16_t UIDbit = (resp[i / 8] >> (i % 8)) & 0x01;
                     uid_resp[uid_resp_bits / 8] |= UIDbit << (uid_resp_bits % 8);
                 }
@@ -4648,6 +4655,11 @@ int iso14443a_fast_select_card(const uint8_t *uid_ptr, uint8_t num_cascades) {
     // which case we need to make a cascade 2 request and select - this is a long UID
     // While the UID is not complete, the 3nd bit (from the right) is set in the SAK.
     for (; sak & 0x04; cascade_level++) {
+        // the card wants more of the UID than there is
+        if (cascade_level > num_cascades) {
+            return 0;
+        }
+
         // transmitting a full UID (1 Byte cmd, 1 Byte NVB, 4 Byte UID, 1 Byte BCC, 2 Bytes CRC)
         uint8_t sel_uid[9] = { ISO14443A_CMD_ANTICOLL_OR_SELECT, 0x70 };
 
