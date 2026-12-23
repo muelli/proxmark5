@@ -170,6 +170,13 @@ void SimulateSeos(seos_emulate_req_t *msg) {
     uint8_t diver_encr_key[16] = { 0x00 };
     uint8_t diver_cmac_key[16] = { 0x00 };
 
+    // the host tells the lengths
+    if (msg->uid_len > sizeof(msg->uid) || msg->diversifier_len > sizeof(msg->diversifier) || msg->data_tag_len > sizeof(msg->data_tag) ||
+            msg->data_len > sizeof(msg->data) || msg->oid_len > sizeof(msg->oid)) {
+        reply_ng(CMD_HF_SEOS_SIMULATE, PM3_EINVARG, NULL, 0);
+        return;
+    }
+
     // Calculated block size
     const uint8_t bs = block_size(msg->encr_alg);
     const uint8_t half_bs = (bs >> 1);
@@ -178,6 +185,9 @@ void SimulateSeos(seos_emulate_req_t *msg) {
         reply_ng(CMD_HF_SEOS_SIMULATE, PM3_EINVARG, NULL, 0);
         return;
     }
+
+    // the decompressor of the FPGA image uses BigBuf, so load it before the first allocation
+    FpgaDownloadAndGo_keep_EM(FPGA_BITSTREAM_HF);
 
     // free eventually allocated BigBuf memory but keep Emulator Memory
     BigBuf_free_keep_EM();
@@ -416,10 +426,12 @@ void SimulateSeos(seos_emulate_req_t *msg) {
                             if (selected_oid) {
                                 // Synthesized IV: half a block of random data followed by half of the CMAC of that data
                                 memset(cryptogram_iv, 0, half_bs); // TODO: Maybe actually use random data?
-                                if (!generate_cmac(msg->privmac, cryptogram_iv, half_bs, cryptogram_iv + half_bs, msg->encr_alg)) {
+                                uint8_t iv_cmac[sizeof(cryptogram_iv)] = {0}; // a whole block
+                                if (!generate_cmac(msg->privmac, cryptogram_iv, half_bs, iv_cmac, msg->encr_alg)) {
                                     Dbprintf(_RED_("Select ADF failed") ": Failed to create IV CMAC.");
                                     break;
                                 }
+                                memcpy(cryptogram_iv + half_bs, iv_cmac, half_bs);
 
                                 // Always exactly 0x30 bytes in length
                                 const uint8_t reply_len = 0x30;
