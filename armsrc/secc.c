@@ -83,6 +83,13 @@ static const uint8_t s_jam_resp_default[4] = {0x00, 0x00, 0x90, 0x00};
 void hid_config_card_set_apdu_table(const hid_apdu_entry_t *table, uint8_t count) {
     s_apdu_count = (count > HID_APDU_MAX_ENTRIES) ? HID_APDU_MAX_ENTRIES : count;
     memcpy(s_apdu_table, table, s_apdu_count * sizeof(hid_apdu_entry_t));
+
+    // an entry without a length is skipped
+    for (uint8_t i = 0; i < s_apdu_count; i++) {
+        if (s_apdu_table[i].apdu_len > HID_APDU_MAX_CMD || s_apdu_table[i].resp_len > HID_APDU_MAX_RESP) {
+            s_apdu_table[i].apdu_len = 0;
+        }
+    }
 }
 
 static void hid_config_card_set_default_resp(const uint8_t *resp, uint8_t len) {
