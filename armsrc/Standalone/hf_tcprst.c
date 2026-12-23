@@ -282,8 +282,10 @@ void RunMod(void) {
                         }
                     } else {
                         DbpString(_YELLOW_("!!") "Received unknown command!");
-                        memcpy(dynamic_response_info.response, receivedCmd, len);
-                        dynamic_response_info.response_n = len;
+                        if (len + 2 <= DYNAMIC_RESPONSE_BUFFER_SIZE) {
+                            memcpy(dynamic_response_info.response, receivedCmd, len);
+                            dynamic_response_info.response_n = len;
+                        }
                     }
                 }
                 if (dynamic_response_info.response_n > 0) {
@@ -327,7 +329,7 @@ void RunMod(void) {
                 for (uint8_t i = 0; i < 5; i++) {
                     gotndef = false;
                     LED_B_ON();
-                    uint8_t apdulen = iso14_apdu(apdus[i], (uint16_t) apdusLen[i], false, apdubuffer, sizeof(apdubuffer), NULL);
+                    int apdulen = iso14_apdu(apdus[i], (uint16_t) apdusLen[i], false, apdubuffer, sizeof(apdubuffer), NULL);
 
                     if (apdulen > 2) {
                         DbpString(_YELLOW_("[ ") "Proxmark command" _YELLOW_(" ]"));
@@ -341,7 +343,7 @@ void RunMod(void) {
                             // Get NDEF Data
                             if (apdubuffer[1] == 0x1b && apdubuffer[2] == 0xd1) {
                                 gotndef = true;
-                                memcpy(&ndef, &apdubuffer, apdulen - 2);
+                                memcpy(ndef, apdubuffer, MIN(apdulen - 2, sizeof(ndef)));
                                 break;
                             }
                         }
@@ -458,8 +460,10 @@ void RunMod(void) {
                         }
                     } else {
                         DbpString(_YELLOW_("!!") "Received unknown command!");
-                        memcpy(dynamic_response_info.response, receivedCmd, len);
-                        dynamic_response_info.response_n = len;
+                        if (len + 2 <= DYNAMIC_RESPONSE_BUFFER_SIZE) {
+                            memcpy(dynamic_response_info.response, receivedCmd, len);
+                            dynamic_response_info.response_n = len;
+                        }
                     }
                 }
                 if (dynamic_response_info.response_n > 0) {

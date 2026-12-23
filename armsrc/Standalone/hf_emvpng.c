@@ -80,10 +80,10 @@ static uint8_t ppdol [255] = {0x80, 0xA8, 0x00, 0x00, 0x02, 0x83, 0x00};
 // Generate GET PROCESSING
 static uint8_t treatPDOL(const uint8_t *apdu) {
 
-    uint8_t plen = 7;
+    int plen = 7;
 
     // PDOL Format: 80 A8 00 00 + (PDOL Length+2) + 83 + PDOL Length + PDOL + 00
-    for (uint8_t i = 1; i <= apdu[0]; i++) {          // Magic stuff, the generation order is important
+    for (uint8_t i = 1; i <= apdu[0] && plen < sizeof(ppdol) - 8; i++) {          // Magic stuff, the generation order is important
         if (apdu[i] == 0x9F && apdu[i + 1] == 0x66) {   // Terminal Transaction Qualifiers
             ppdol[plen] = 0xF6;
             ppdol[plen + 1] = 0x20;
@@ -146,7 +146,7 @@ static uint8_t treatPDOL(const uint8_t *apdu) {
             i += 2;
         } else {                                        // To the others, add "0" to complete the format depending on its range
             uint8_t u = apdu[i + 2];
-            while (u > 0) {
+            while (u > 0 && plen < sizeof(ppdol)) {
                 ppdol[plen] = 0;
                 plen += 1;
                 u--;
@@ -154,6 +154,7 @@ static uint8_t treatPDOL(const uint8_t *apdu) {
             i += 2;
         }
     }
+    plen = MIN(plen, sizeof(ppdol) - 2);
     ppdol[4] = (plen + 2) - 7;                        // Length of PDOL + 2
     ppdol[6] = plen - 7;                              // Real length
     plen++;                                           // +1 because the last 0
@@ -190,7 +191,7 @@ void RunMod(void) {
 
     uint8_t pdol[50], plen = 8;
 
-    bool existpdol;
+    bool existpdol = false;
 
 
     // - EMV token card format -
@@ -212,7 +213,7 @@ void RunMod(void) {
 
     // Allocate 512 bytes for the dynamic modulation, created when the reader queries for it
     // Such a response is less time critical, so we can prepare them on the fly
-#define DYNAMIC_RESPONSE_BUFFER_SIZE 64
+#define DYNAMIC_RESPONSE_BUFFER_SIZE 128
 #define DYNAMIC_MODULATION_BUFFER_SIZE 1024
 
     // UID 4 bytes(could be 7 bytes if needed it)
@@ -319,20 +320,21 @@ void RunMod(void) {
 
                     LED_C_OFF();
                     LED_B_ON();
-                    uint8_t apdulen = iso14_apdu(apdus[i], (uint16_t) apduslen[i], false, apdubuffer, sizeof(apdubuffer), NULL);
+                    int apdulen = iso14_apdu(apdus[i], (uint16_t) apduslen[i], false, apdubuffer, sizeof(apdubuffer), NULL);
 
-                    if (apdulen > 0) {
+                    if (apdulen > 2) {
                         DbpString(_YELLOW_("[ ") "Proxmark command" _YELLOW_(" ]"));
                         Dbhexdump(apduslen[i], apdus[i], false);
                         DbpString(_GREEN_("[ ") "Card answer" _GREEN_(" ]"));
                         Dbhexdump(apdulen - 2, apdubuffer, false);
                         DbpString("----");
 
-                        for (uint8_t u = 0; u < apdulen; u++) {
+                        for (int u = 0; u < apdulen; u++) {
                             if (i == 1) {
 
                                 // check for PDOL
-                                if (apdubuffer[u] == 0x9F && apdubuffer[u + 1] == 0x38) {
+                                if (u + 2 < apdulen && apdubuffer[u] == 0x9F && apdubuffer[u + 1] == 0x38 &&
+                                        apdubuffer[u + 2] < sizeof(pdol) && u + 2 + apdubuffer[u + 2] < apdulen) {
                                     for (uint8_t e = 0; e <= apdubuffer[u + 2]; e++)
                                         pdol[e] =  apdubuffer[u + e + 2];
 
@@ -586,7 +588,7 @@ void RunMod(void) {
                         }
                     } else {
                         DbpString(_YELLOW_("!!") "Received unknown command!");
-                        if (prevCmd < 4) {
+                        if (prevCmd < 4 && len + 2 <= DYNAMIC_RESPONSE_BUFFER_SIZE) {
                             memcpy(dynamic_response_info.response, receivedCmd, len);
                             dynamic_response_info.response_n = len;
                         } else {
