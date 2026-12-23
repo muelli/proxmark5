@@ -174,7 +174,8 @@ static uint32_t IceAWIDdemod(void) {
         uint32_t code1 = bytebits_to_byte(dest + 8, fmtLen);
         sprintf((char *)entry, "AWID bit len: %d, FC: %d, Card: %"PRIu32" - Wiegand: %"PRIx32", Raw: %08"PRIx32"%08"PRIx32"%08"PRIx32"\n", fmtLen, fac, cardnum, code1, rawHi2, rawHi, rawLo);
     } else {
-        uint32_t cardnum = bytebits_to_byte(dest + 8 + (fmtLen - 17), 16);
+        // the format length comes from the tag
+        uint32_t cardnum = (fmtLen >= 17) ? bytebits_to_byte(dest + 8 + (fmtLen - 17), 16) : 0;
         if (fmtLen > 32) {
             uint32_t code1 = bytebits_to_byte(dest + 8, fmtLen - 32);
             uint32_t code2 = bytebits_to_byte(dest + 8 + (fmtLen - 32), 32);

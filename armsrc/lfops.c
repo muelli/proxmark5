@@ -1578,7 +1578,8 @@ int lf_awid_watch(int findone, uint32_t *high, uint32_t *low, bool ledcontrol) {
             uint32_t code1 = bytebits_to_byte(dest + 8, fmtLen);
             Dbprintf("AWID Found - Bit length: " _GREEN_("%d") ", FC: " _GREEN_("%d") ", Card: " _GREEN_("%d") " - Wiegand: %x, Raw: %08x%08x%08x", fmtLen, fac, cardnum, code1, rawHi2, rawHi, rawLo);
         } else {
-            uint32_t cardnum = bytebits_to_byte(dest + 8 + (fmtLen - 17), 16);
+            // the format length comes from the tag
+            uint32_t cardnum = (fmtLen >= 17) ? bytebits_to_byte(dest + 8 + (fmtLen - 17), 16) : 0;
             if (fmtLen > 32) {
                 uint32_t code1 = bytebits_to_byte(dest + 8, fmtLen - 32);
                 uint32_t code2 = bytebits_to_byte(dest + 8 + (fmtLen - 32), 32);
