@@ -327,7 +327,7 @@ void hitag_reader_receive_frame(uint8_t *rx, size_t sizeofrx, size_t *rxlen, uin
                 } else {
                     errorCount++;
                 }
-            } else {
+            } else if (((*rxlen + 1) / 8) < sizeofrx) { // one edge adds two bits at most
                 // Handle different modulation types
                 if (modulation == AC2K || modulation == AC4K) {
                     // Anticollision Coding
@@ -1109,6 +1109,8 @@ void hitag_tag_receive_frame_ex(uint8_t *rx, size_t sizeofrx, size_t *rxlen, uin
                 // would shift the whole frame by one bit.
                 (void)sof_is_bit;
                 *rxlen = 0;
+            } else if ((*rxlen / 8) >= sizeofrx) {
+                // no room left, no reader command is that long
             } else if (rb >= HITAG_T_1_MIN) {
                 // '1' bit
                 SET_BIT_MSB(rx, *rxlen);
