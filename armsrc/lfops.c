@@ -531,6 +531,15 @@ The old model is single page, while the new model is multi page, with different 
 https://e2e.ti.com/support/wireless-connectivity/other-wireless-group/other-wireless/f/other-wireless-technologies-forum/863988/ri-trp-wr2b-30-replacement-part?tisearch=e2e-sitesearch&keymatch=RI-TRP-WR2B#
 
 */
+// tag transmission is <20ms, sampling at 2M gives us 40K samples max
+// each sample is 1 bit stuffed into a uint32_t so we need 1250 uint32_t
+#define TIBUFLEN 1250
+
+// the first sample is in the highest bit
+static bool ti_sample(const uint32_t *buf, uint32_t i) {
+    return (buf[i / 32] >> (31 - (i % 32))) & 1;
+}
+
 void ReadTItag(bool ledcontrol) {
     StartTicks();
     // some hardcoded initial params
@@ -541,8 +550,8 @@ void ReadTItag(bool ledcontrol) {
 #define FREQLO 123200
 #define FREQHI 134200
 
-    signed char *dest = (signed char *)BigBuf_get_addr();
-    uint32_t n = BigBuf_max_traceLen();
+    const uint32_t *buf = (uint32_t *)BigBuf_get_addr();
+    uint32_t n = TIBUFLEN * 32;
     // 128 bit shift register [shift3:shift2:shift1:shift0]
     uint32_t shift3 = 0, shift2 = 0, shift1 = 0, shift0 = 0;
 
@@ -582,7 +591,7 @@ void ReadTItag(bool ledcontrol) {
 
     for (i = 0; i < n - 1; i++) {
         // count cycles by looking for lo to hi zero crossings
-        if ((dest[i] < 0) && (dest[i + 1] > 0)) {
+        if ((ti_sample(buf, i) == false) && ti_sample(buf, i + 1)) {
             cycles++;
             // after 16 cycles, measure the frequency
             if (cycles > 15) {
@@ -698,10 +707,7 @@ static void WriteTIbyte(uint8_t b) {
 }
 
 void AcquireTiType(bool ledcontrol) {
-    int i, j, n;
-    // tag transmission is <20ms, sampling at 2M gives us 40K samples max
-    // each sample is 1 bit stuffed into a uint32_t so we need 1250 uint32_t
-#define TIBUFLEN 1250
+    int i;
 
     // clear buffer
     uint32_t *buf = (uint32_t *)BigBuf_get_addr();
@@ -761,19 +767,6 @@ void AcquireTiType(bool ledcontrol) {
     AT91C_BASE_PIOA->PIO_PDR = GPIO_SSC_DOUT;
     AT91C_BASE_PIOA->PIO_ASR = GPIO_SSC_DIN | GPIO_SSC_DOUT;
 
-    char *dest = (char *)BigBuf_get_addr();
-    n = TIBUFLEN * 32;
-
-    // unpack buffer
-    for (i = TIBUFLEN - 1; i >= 0; i--) {
-        for (j = 0; j < 32; j++) {
-            if (buf[i] & (1u << j)) {
-                dest[--n] = 1;
-            } else {
-                dest[--n] = -1;
-            }
-        }
-    }
 
     // reset SSC
     FpgaSetupSsc(FPGA_MAJOR_MODE_LF_READER);
