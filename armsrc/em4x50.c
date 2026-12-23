@@ -1559,6 +1559,8 @@ static int em4x50_sim_handle_standard_read_command(const uint32_t *tag, bool led
     // extract control data
     int fwr = reflect32(tag[EM4X50_CONTROL]) & 0xFF;        // first word read
     int lwr = (reflect32(tag[EM4X50_CONTROL]) >> 8) & 0xFF; // last word read
+    // the control word may name more words than the tag has
+    lwr = MIN(lwr, EM4X50_NO_WORDS - 1);
     // extract protection data:
     // first word read protected
     int fwrp = reflect32(tag[EM4X50_PROTECTION]) & 0xFF;
@@ -1603,16 +1605,16 @@ static int em4x50_sim_handle_selective_read_command(const uint32_t *tag, bool le
     // processing pause time (corresponds to a "1" bit)
     em4x50_sim_send_bit(1);
 
-    if (addr) {
+    // extract control data
+    int fwr = address & 0xFF;           // first word read
+    int lwr = (address >> 8) & 0xFF;    // last word read
+
+    if (addr && (lwr < EM4X50_NO_WORDS)) {
         em4x50_sim_send_ack();
     } else {
         em4x50_sim_send_nak();
         return EM4X50_COMMAND_STANDARD_READ;
     }
-
-    // extract control data
-    int fwr = address & 0xFF;           // first word read
-    int lwr = (address >> 8) & 0xFF;    // last word read
 
     // extract protection data:
     // first word read protected
@@ -1705,7 +1707,7 @@ static int em4x50_sim_handle_write_command(uint32_t *tag, bool ledcontrol) {
     // write access time
     wait_cycles(EM4X50_T_TAG_TWA);
 
-    if ((addr == false) || (word == false)) {
+    if ((addr == false) || (word == false) || (address >= EM4X50_NO_WORDS)) {
         em4x50_sim_send_nak();
         return EM4X50_COMMAND_STANDARD_READ;
     }
