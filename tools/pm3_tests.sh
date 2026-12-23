@@ -310,6 +310,13 @@ while true; do
     if $TESTALL || $TESTARMSRC; then
       echo -e "\n${C_BLUE}Testing armsrc:${C_NC}"
       if ! CheckFileExist "arm image exists"               "./armsrc/obj/fullimage.elf"; then break; fi
+      # BigBuf is placed with options of the GNU linker, and the address sanitizer has to be installed
+      if [ "$(uname)" == "Linux" ] && echo "int main(void) { return 0; }" | ${CC:-gcc} -fsanitize=address,undefined -xc - -o /dev/null 2>/dev/null; then
+        if ! CheckExecute "firmware memory safety"           "make -C tools/firmware_tests check 2>&1" "All firmware tests passed"; then break; fi
+      else
+        printf "%-40s" "firmware memory safety "
+        echo -e "[ ${C_YELLOW}SKIPPED${C_NC} ] ( needs Linux and the address sanitizer )"
+      fi
     fi
     if $TESTALL || $TESTRECOVERY; then
       echo -e "\n${C_BLUE}Testing recovery:${C_NC}"
