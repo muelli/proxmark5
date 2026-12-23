@@ -280,7 +280,7 @@ void setHf14aConfig(const hf14a_config_t *hc) {
         hf14aconfig.magsafe = hc->magsafe;
     }
 
-    if (hc->polling_loop_annotation.frame_length >= 0) {
+    if (hc->polling_loop_annotation.frame_length >= 0 && hc->polling_loop_annotation.frame_length <= sizeof(hc->polling_loop_annotation.frame)) {
         memcpy(&hf14aconfig.polling_loop_annotation, &hc->polling_loop_annotation, sizeof(iso14a_polling_frame_t));
     }
 
@@ -5173,6 +5173,21 @@ void EnumerateIso14443a(bool verbose) {
              2 + (result.count * sizeof(iso14a_enum_card_t)));
 }
 
+// the client tells the number of frames and their lengths
+static bool polling_parameters_valid(const iso14a_polling_parameters_t *p, size_t len) {
+    if (len < sizeof(iso14a_polling_parameters_t) || p->frame_count < 1 || p->frame_count > ARRAYLEN(p->frames)) {
+        return false;
+    }
+
+    for (int i = 0; i < p->frame_count; i++) {
+        if (p->frames[i].frame_length < 0 || p->frames[i].frame_length > sizeof(p->frames[i].frame) ||
+                p->frames[i].last_byte_bits > sizeof(p->frames[i].frame) * 8) {
+            return false;
+        }
+    }
+    return true;
+}
+
 //-----------------------------------------------------------------------------
 // Read an ISO 14443a tag. Send out commands and store answers.
 //-----------------------------------------------------------------------------
@@ -5204,6 +5219,18 @@ void ReaderIso14443a(PacketCommandNG *c) {
         timeout = payload->timeout;
         wait_us = payload->wait_us;
         cmd = payload->data;
+
+        // with the CMAC and the CRC that are added here, `len` may be 0 when `lenbits` is set
+        if ((param & ISO14A_RAW) == ISO14A_RAW && (len + 8 + CRC16_SIZE > MAX_FRAME_SIZE || nbytes(lenbits) + CRC16_SIZE > MAX_FRAME_SIZE)) {
+            reply_ng(CMD_HF_ISO14443A_READER, PM3_EINVARG, NULL, 0);
+            return;
+        }
+
+        if ((param & ISO14A_USE_CUSTOM_POLLING) == ISO14A_USE_CUSTOM_POLLING &&
+                polling_parameters_valid((iso14a_polling_parameters_t *)cmd, c->length - sizeof(iso14a_raw_cmd_t)) == false) {
+            reply_ng(CMD_HF_ISO14443A_READER, PM3_EINVARG, NULL, 0);
+            return;
+        }
 
     } else {
         // every caller is NG now, OLD/MIX frames are no longer accepted

@@ -231,7 +231,7 @@ void printHf14bConfig(void) {
 }
 
 void setHf14bConfig(const hf14b_config_t *hc) {
-    if (hc->polling_loop_annotation.frame_length >= 0) {
+    if (hc->polling_loop_annotation.frame_length >= 0 && hc->polling_loop_annotation.frame_length <= sizeof(hc->polling_loop_annotation.frame)) {
         memcpy(&hf14bconfig.polling_loop_annotation, &hc->polling_loop_annotation, sizeof(iso14b_polling_frame_t));
     }
 }

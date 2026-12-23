@@ -212,6 +212,58 @@ static void test_sim_fast_read_backwards(void) {
     simulate(7, command, sizeof(command));
 }
 
+// hf 14a raw
+
+static void raw(uint32_t flags, size_t data_len, uint16_t lenbits) {
+    static PacketCommandNG packet;
+    iso14a_raw_cmd_t *cmd = (iso14a_raw_cmd_t *)packet.data.asBytes;
+    packet.ng = true;
+    packet.length = sizeof(iso14a_raw_cmd_t) + data_len;
+    cmd->flags = flags;
+    cmd->len = (flags & ISO14A_USE_CUSTOM_POLLING) ? 0 : data_len;
+    cmd->lenbits = lenbits;
+    if (flags & ISO14A_USE_CUSTOM_POLLING) {
+        iso14a_polling_parameters_t *polling = (iso14a_polling_parameters_t *)cmd->data;
+        *polling = WUPA_POLLING_PARAMETERS;
+        polling->frame_count = s_command_len;
+        polling->frames[0].frame_length = lenbits;
+        polling->frames[0].last_byte_bits = 8;
+        polling->frames[1] = polling->frames[0];
+    }
+    ReaderIso14443a(&packet);
+}
+
+static void test_raw(void) {
+    raw(ISO14A_CONNECT | ISO14A_NO_SELECT | ISO14A_RAW | ISO14A_APPEND_CRC, 60, 0);
+    FW_CHECK(fw_reply_status == PM3_SUCCESS);
+    FW_CHECK(BigBuf_get_traceLen() > 62);
+    // REQA, only the number of bits is set
+    raw(ISO14A_CONNECT | ISO14A_NO_SELECT | ISO14A_RAW, 0, 7);
+    FW_CHECK(fw_reply_status == PM3_SUCCESS);
+}
+
+static void test_client_raw_long(void) {
+    raw(ISO14A_CONNECT | ISO14A_NO_SELECT | ISO14A_RAW, 500, 0);
+    FW_CHECK(fw_reply_status == PM3_EINVARG);
+}
+
+static void test_client_raw_many_bits(void) {
+    raw(ISO14A_CONNECT | ISO14A_NO_SELECT | ISO14A_RAW | ISO14A_NO_PARITY, 10, 0xFFFF);
+    FW_CHECK(fw_reply_status == PM3_EINVARG);
+}
+
+static void test_polling(void) {
+    s_command_len = 2;
+    raw(ISO14A_CONNECT | ISO14A_USE_CUSTOM_POLLING, sizeof(iso14a_polling_parameters_t), 1);
+    FW_CHECK(fw_reply_status == PM3_SUCCESS);
+}
+
+static void test_client_polling_long(void) {
+    s_command_len = 2;
+    raw(ISO14A_CONNECT | ISO14A_USE_CUSTOM_POLLING, sizeof(iso14a_polling_parameters_t), 0xFF);
+    FW_CHECK(fw_reply_status == PM3_EINVARG);
+}
+
 const fw_test_t fw_tests[] = {
     {"select", test_select},
     {"select_endless_cascade", test_select_endless_cascade},
@@ -223,5 +275,10 @@ const fw_test_t fw_tests[] = {
     {"sim_fast_read", test_sim_fast_read},
     {"sim_fast_read_all", test_sim_fast_read_all},
     {"sim_fast_read_backwards", test_sim_fast_read_backwards},
+    {"raw", test_raw},
+    {"client_raw_long", test_client_raw_long},
+    {"client_raw_many_bits", test_client_raw_many_bits},
+    {"polling", test_polling},
+    {"client_polling_long", test_client_polling_long},
     {NULL, NULL}
 };
